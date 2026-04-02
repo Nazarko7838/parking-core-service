@@ -3,7 +3,14 @@ package com.nh.parking.service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
+import com.nh.parking.dto.ParkingSessionRequestDto;
+import com.nh.parking.dto.ParkingSessionResponseDto;
+import com.nh.parking.dto.ParkingSpaceRequestDto;
+import com.nh.parking.dto.ParkingSpaceResponseDto;
+import com.nh.parking.dto.TariffRequestDto;
+import com.nh.parking.dto.TariffResponseDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,56 +48,77 @@ public class ParkingService {
     }
 
     // --- ТАРИФИ ТА КЛІЄНТИ ---
-    public Tariff createTariff(Tariff tariff) {
-        return tariffRepository.save(tariff);
+    public TariffResponseDto createTariff(TariffRequestDto tariffDto) {
+        Tariff tariff = new Tariff();
+        tariff.setName(tariffDto.name());
+        tariff.setPricePerHour(tariffDto.pricePerHour());
+        Tariff saved = tariffRepository.save(tariff);
+        return mapTariffToDto(saved);
     }
 
     // --- ПАРКОМІСЦЯ (CRUD) ---
-    public ParkingSpace createSpace(ParkingSpace space) {
-        if (space.getTariff() != null && space.getTariff().getId() != null) {
-            Tariff tariff = tariffRepository.findById(space.getTariff().getId())
+    public ParkingSpaceResponseDto createSpace(ParkingSpaceRequestDto spaceDto) {
+        ParkingSpace space = new ParkingSpace();
+        space.setNumber(spaceDto.number());
+        space.setOccupied(spaceDto.occupied());
+
+        if (spaceDto.tariffId() != null) {
+            Tariff tariff = tariffRepository.findById(spaceDto.tariffId())
                     .orElseThrow(() -> new ResourceNotFoundException("Тариф з таким ID не знайдено"));
             space.setTariff(tariff);
         }
-        return spaceRepository.save(space);
+        ParkingSpace saved = spaceRepository.save(space);
+        return mapParkingSpaceToDto(saved);
     }
 
-    public List<ParkingSpace> getAllSpaces() {
-        return spaceRepository.findAll();
+    public List<ParkingSpaceResponseDto> getAllSpaces() {
+        return spaceRepository.findAll()
+                .stream()
+                .map(this::mapParkingSpaceToDto)
+                .collect(Collectors.toList());
     }
 
-    public ParkingSpace getSpaceById(Long id) {
-        return spaceRepository.findById(id)
+    public ParkingSpaceResponseDto getSpaceById(Long id) {
+        ParkingSpace space = spaceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Паркомісце з ID " + id + " не знайдено"));
+        return mapParkingSpaceToDto(space);
     }
 
     @Transactional
-    public ParkingSpace updateSpace(Long id, ParkingSpace updatedSpace) {
-        ParkingSpace existingSpace = getSpaceById(id);
-        existingSpace.setNumber(updatedSpace.getNumber());
-        existingSpace.setOccupied(updatedSpace.isOccupied());
-        
-        if (updatedSpace.getTariff() != null) {
-            Tariff tariff = tariffRepository.findById(updatedSpace.getTariff().getId())
+    public ParkingSpaceResponseDto updateSpace(Long id, ParkingSpaceRequestDto spaceDto) {
+        ParkingSpace existingSpace = spaceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Паркомісце з ID " + id + " не знайдено"));
+
+        existingSpace.setNumber(spaceDto.number());
+        existingSpace.setOccupied(spaceDto.occupied());
+
+        if (spaceDto.tariffId() != null) {
+            Tariff tariff = tariffRepository.findById(spaceDto.tariffId())
                     .orElseThrow(() -> new ResourceNotFoundException("Тариф не знайдено"));
             existingSpace.setTariff(tariff);
         }
-        return spaceRepository.save(existingSpace);
+        ParkingSpace saved = spaceRepository.save(existingSpace);
+        return mapParkingSpaceToDto(saved);
     }
 
     @Transactional
     public void deleteSpace(Long id) {
-        ParkingSpace space = getSpaceById(id);
+        ParkingSpace space = spaceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Паркомісце з ID " + id + " не знайдено"));
         spaceRepository.delete(space);
     }
 
     // --- БІЗНЕС-ЛОГІКА: СЕСІЇ ТА ПЛАТЕЖІ ---
     @Transactional
-    public ParkingSession startSession(Long spaceId, Long clientId) {
-        ParkingSpace space = getSpaceById(spaceId);
+    public ParkingSessionResponseDto startSession(ParkingSessionRequestDto sessionDto) {
+        ParkingSpace space = spaceRepository.findById(sessionDto.spaceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Паркомісце не знайдено"));
+
         if (space.isOccupied()) {
             throw new ParkingBusinessException("Це місце вже зайняте!");
         }
+
+        Long clientId = sessionDto.clientId();
 
         // Validate that client exists in the user service
         userServiceClient.getClientById(clientId);
@@ -104,11 +132,12 @@ public class ParkingService {
         session.setStartTime(LocalDateTime.now());
         session.setStatus("ACTIVE");
 
-        return sessionRepository.save(session);
+        ParkingSession saved = sessionRepository.save(session);
+        return mapParkingSessionToDto(saved);
     }
 
     @Transactional
-    public ParkingSession endSession(Long sessionId) {
+    public ParkingSessionResponseDto endSession(Long sessionId) {
         ParkingSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Сесію не знайдено"));
 
@@ -121,8 +150,8 @@ public class ParkingService {
         long hours = Duration.between(session.getStartTime(), session.getEndTime()).toHours();
         if (hours < 1) hours = 1;
 
-        double price = session.getParkingSpace().getTariff() != null ? 
-                       session.getParkingSpace().getTariff().getPricePerHour() : 50.0;
+        double price = session.getParkingSpace().getTariff() != null ?
+                session.getParkingSpace().getTariff().getPricePerHour() : 50.0;
 
         session.setTotalCost(hours * price);
         session.setStatus("COMPLETED");
@@ -138,6 +167,36 @@ public class ParkingService {
         payment.setStatus("SUCCESS");
         paymentRepository.save(payment);
 
-        return sessionRepository.save(session);
+        ParkingSession saved = sessionRepository.save(session);
+        return mapParkingSessionToDto(saved);
+    }
+
+    // --- MAPPER METHODS ---
+    private TariffResponseDto mapTariffToDto(Tariff tariff) {
+        if (tariff == null) return null;
+        return new TariffResponseDto(tariff.getId(), tariff.getName(), tariff.getPricePerHour());
+    }
+
+    private ParkingSpaceResponseDto mapParkingSpaceToDto(ParkingSpace space) {
+        if (space == null) return null;
+        return new ParkingSpaceResponseDto(
+                space.getId(),
+                space.getNumber(),
+                space.isOccupied(),
+                mapTariffToDto(space.getTariff())
+        );
+    }
+
+    private ParkingSessionResponseDto mapParkingSessionToDto(ParkingSession session) {
+        if (session == null) return null;
+        return new ParkingSessionResponseDto(
+                session.getId(),
+                session.getParkingSpace().getId(),
+                session.getClientId(),
+                session.getStartTime(),
+                session.getEndTime(),
+                session.getTotalCost(),
+                session.getStatus()
+        );
     }
 }

@@ -2,6 +2,12 @@ package com.nh.parking.controller;
 
 import java.util.List;
 
+import com.nh.parking.dto.ParkingSessionRequestDto;
+import com.nh.parking.dto.ParkingSessionResponseDto;
+import com.nh.parking.dto.ParkingSpaceRequestDto;
+import com.nh.parking.dto.ParkingSpaceResponseDto;
+import com.nh.parking.dto.TariffRequestDto;
+import com.nh.parking.dto.TariffResponseDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,13 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nh.parking.model.ParkingSession;
-import com.nh.parking.model.ParkingSpace;
-import com.nh.parking.model.Tariff;
 import com.nh.parking.service.ParkingService;
 
 import jakarta.validation.Valid;
@@ -34,34 +36,34 @@ public class ParkingController {
     // --- ТАРИФИ ТА КЛІЄНТИ ---
     @PostMapping("/tariffs")
     @ResponseStatus(HttpStatus.CREATED)
-    public Tariff createTariff(@Valid @RequestBody Tariff tariff) {
+    public TariffResponseDto createTariff(@Valid @RequestBody TariffRequestDto tariff) {
         return parkingService.createTariff(tariff);
     }
 
     // --- ПАРКОМІСЦЯ (CRUD) ---
     @PostMapping("/spaces")
     @ResponseStatus(HttpStatus.CREATED)
-    public ParkingSpace createSpace(@Valid @RequestBody ParkingSpace space) {
+    public ParkingSpaceResponseDto createSpace(@Valid @RequestBody ParkingSpaceRequestDto space) {
         return parkingService.createSpace(space);
     }
 
     @GetMapping("/spaces")
-    public List<ParkingSpace> getAllSpaces() {
+    public List<ParkingSpaceResponseDto> getAllSpaces() {
         return parkingService.getAllSpaces();
     }
 
     @GetMapping("/spaces/{id}")
-    public ParkingSpace getSpaceById(@PathVariable Long id) {
+    public ParkingSpaceResponseDto getSpaceById(@PathVariable Long id) {
         return parkingService.getSpaceById(id);
     }
 
-    // НОВЕ: Оновлення ресурсу (PUT)
+    // Оновлення ресурсу (PUT)
     @PutMapping("/spaces/{id}")
-    public ParkingSpace updateSpace(@PathVariable Long id, @Valid @RequestBody ParkingSpace space) {
+    public ParkingSpaceResponseDto updateSpace(@PathVariable Long id, @Valid @RequestBody ParkingSpaceRequestDto space) {
         return parkingService.updateSpace(id, space);
     }
 
-    // НОВЕ: Видалення ресурсу (DELETE)
+    // Видалення ресурсу (DELETE)
     @DeleteMapping("/spaces/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT) // Повертає 204 No Content при успішному видаленні
     public void deleteSpace(@PathVariable Long id) {
@@ -71,12 +73,12 @@ public class ParkingController {
     // --- СЕСІЇ ---
     @PostMapping("/sessions/start")
     @ResponseStatus(HttpStatus.CREATED)
-    public ParkingSession startSession(@RequestParam Long spaceId, @RequestParam Long clientId) {
-        return parkingService.startSession(spaceId, clientId);
+    public ParkingSessionResponseDto startSession(@Valid @RequestBody ParkingSessionRequestDto sessionDto) {
+        return parkingService.startSession(sessionDto);
     }
 
     @PostMapping("/sessions/{sessionId}/end")
-    public ParkingSession endSession(@PathVariable Long sessionId) {
+    public ParkingSessionResponseDto endSession(@PathVariable Long sessionId) {
         return parkingService.endSession(sessionId);
     }
 }
