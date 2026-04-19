@@ -8,7 +8,7 @@ import com.nh.parking.dto.ClientDto;
 
 // The 'name' is used for service discovery (if you use Eureka later).
 // The 'url' points to where your client-service is running locally.
-@FeignClient(name = "client-service", url = "${client-service.url:http://localhost:8081}", configuration = FeignConfig.class)
+@FeignClient(name = "client-service", url = "${client-service.url}", configuration = FeignConfig.class)
 public interface UserServiceClient {
 
     @GetMapping("/api/clients/{id}")
