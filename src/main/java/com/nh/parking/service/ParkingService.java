@@ -5,12 +5,16 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.nh.parking.client.BillingServiceClient;
 import com.nh.parking.dto.ParkingSessionRequestDto;
 import com.nh.parking.dto.ParkingSessionResponseDto;
 import com.nh.parking.dto.ParkingSpaceRequestDto;
 import com.nh.parking.dto.ParkingSpaceResponseDto;
+import com.nh.parking.dto.PaymentRequestDTO;
 import com.nh.parking.dto.TariffRequestDto;
 import com.nh.parking.dto.TariffResponseDto;
+import lombok.AllArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,33 +23,20 @@ import com.nh.parking.exception.ParkingBusinessException;
 import com.nh.parking.exception.ResourceNotFoundException;
 import com.nh.parking.model.ParkingSession;
 import com.nh.parking.model.ParkingSpace;
-import com.nh.parking.model.Payment;
 import com.nh.parking.model.Tariff;
 import com.nh.parking.repository.ParkingSessionRepository;
 import com.nh.parking.repository.ParkingSpaceRepository;
-import com.nh.parking.repository.PaymentRepository;
 import com.nh.parking.repository.TariffRepository;
 
 @Service
+@AllArgsConstructor(onConstructor_ = @Autowired)
 public class ParkingService {
 
     private final ParkingSpaceRepository spaceRepository;
     private final UserServiceClient userServiceClient;
     private final ParkingSessionRepository sessionRepository;
     private final TariffRepository tariffRepository;
-    private final PaymentRepository paymentRepository;
-
-    public ParkingService(ParkingSpaceRepository spaceRepository,
-                          UserServiceClient userServiceClient,
-                          ParkingSessionRepository sessionRepository,
-                          TariffRepository tariffRepository,
-                          PaymentRepository paymentRepository) {
-        this.spaceRepository = spaceRepository;
-        this.userServiceClient = userServiceClient;
-        this.sessionRepository = sessionRepository;
-        this.tariffRepository = tariffRepository;
-        this.paymentRepository = paymentRepository;
-    }
+    private final BillingServiceClient billingServiceClient;
 
     // --- ТАРИФИ ТА КЛІЄНТИ ---
     public TariffResponseDto createTariff(TariffRequestDto tariffDto) {
@@ -160,12 +151,8 @@ public class ParkingService {
         space.setOccupied(false);
         spaceRepository.save(space);
 
-        Payment payment = new Payment();
-        payment.setSession(session);
-        payment.setAmount(session.getTotalCost());
-        payment.setPaymentTime(LocalDateTime.now());
-        payment.setStatus("SUCCESS");
-        paymentRepository.save(payment);
+        // Create a payment record in a billing service
+        billingServiceClient.processPayment(new PaymentRequestDTO(sessionId, session.getTotalCost()));
 
         ParkingSession saved = sessionRepository.save(session);
         return mapParkingSessionToDto(saved);
