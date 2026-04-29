@@ -2,7 +2,6 @@
 # and run `docker-compose up` to start the entire system.
 # Or adjust the paths if you want to keep it in the parking-core-service folder.
 
-
 name: parking-system
 
 services:
@@ -15,6 +14,21 @@ services:
     volumes:
       - redis_data:/data
     restart: unless-stopped
+
+  # --- Billing Microservice ---
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: billing-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:./billingdb;DB_CLOSE_DELAY=-1
+      - SPRING_DATASOURCE_USERNAME=sa
+      - SPRING_DATASOURCE_PASSWORD=password
+    volumes:
+      - billing_h2_data:/app/data
 
   # --- User Microservice ---
   user-service:
@@ -36,6 +50,7 @@ services:
       - redis
     restart: unless-stopped
 
+
   # --- Parking Microservice ---
   parking-service:
     build:
@@ -43,9 +58,10 @@ services:
       dockerfile: Dockerfile
     container_name: parking-service
     ports:
-      - "8081:8080" # Exposed on localhost:8081
+      - "8081:8081"
     environment:
       - CLIENT_SERVICE_URL=http://user-service:8080
+      - BILLING-SERVICE.URL=http://billing-service:8082
       - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/parkingdb;DB_CLOSE_DELAY=-1
       - SPRING_DATASOURCE_USERNAME=sa
       - SPRING_DATASOURCE_PASSWORD=password
@@ -60,3 +76,4 @@ volumes:
   redis_data:
   user_h2_data:
   parking_h2_data:
+  billing_h2_data:
